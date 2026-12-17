@@ -1,0 +1,14 @@
+# Shell lane allow-list: one extended regex per line, matched against each
+# file's path relative to the static export (out/). A file that matches no
+# line stops the run before anything is uploaded. Keys under pointers/, staging/,
+# releases/*/data/ and the legacy data prefixes (parquet/, csv/, zips/,
+# pmtiles/, metadata/) are never matched, and IAM denies them as well
+# (iam/shell-*.json). Change this list through a reviewed PR only.
+^(index\.html|index\.txt|404\.html|favicon\.ico|robots\.txt|sitemap\.xml|manifest\.json|manifest\.webmanifest|sw\.js)$
+^__next\.[A-Za-z0-9._$-]+\.txt$
+^404/index\.html$
+^_not-found/[A-Za-z0-9._$-]+$
+^_next/static/[A-Za-z0-9._$/-]+$
+^[A-Za-z0-9_-]+\.(svg|png|webp|ico)$
+# Per-release route pages: /releases/{version}/catalogue/... (spec section 5).
+^releases/[A-Za-z0-9._-]+/catalogue/([A-Za-z0-9._-]+/)*[A-Za-z0-9._$-]+\.(html|txt)$

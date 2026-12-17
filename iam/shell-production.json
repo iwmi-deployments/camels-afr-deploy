@@ -1,0 +1,57 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ShellFilesOnly",
+      "Effect": "Allow",
+      "Action": "s3:PutObject",
+      "Resource": [
+        "arn:aws:s3:::iwmi-camels-afr/index.html",
+        "arn:aws:s3:::iwmi-camels-afr/index.txt",
+        "arn:aws:s3:::iwmi-camels-afr/404.html",
+        "arn:aws:s3:::iwmi-camels-afr/404/*",
+        "arn:aws:s3:::iwmi-camels-afr/_next/static/*",
+        "arn:aws:s3:::iwmi-camels-afr/_not-found/*",
+        "arn:aws:s3:::iwmi-camels-afr/__next.*",
+        "arn:aws:s3:::iwmi-camels-afr/favicon.ico",
+        "arn:aws:s3:::iwmi-camels-afr/robots.txt",
+        "arn:aws:s3:::iwmi-camels-afr/sitemap.xml",
+        "arn:aws:s3:::iwmi-camels-afr/manifest.json",
+        "arn:aws:s3:::iwmi-camels-afr/manifest.webmanifest",
+        "arn:aws:s3:::iwmi-camels-afr/sw.js",
+        "arn:aws:s3:::iwmi-camels-afr/*.svg",
+        "arn:aws:s3:::iwmi-camels-afr/*.png",
+        "arn:aws:s3:::iwmi-camels-afr/*.webp",
+        "arn:aws:s3:::iwmi-camels-afr/*.ico",
+        "arn:aws:s3:::iwmi-camels-afr/releases/*/catalogue/*"
+      ]
+    },
+    {
+      "Sid": "NeverDataPointersOrLegacy",
+      "Effect": "Deny",
+      "Action": [
+        "s3:PutObject",
+        "s3:DeleteObject"
+      ],
+      "Resource": [
+        "arn:aws:s3:::iwmi-camels-afr/releases/*/data/*",
+        "arn:aws:s3:::iwmi-camels-afr/pointers/*",
+        "arn:aws:s3:::iwmi-camels-afr/staging/*",
+        "arn:aws:s3:::iwmi-camels-afr/parquet/*",
+        "arn:aws:s3:::iwmi-camels-afr/csv/*",
+        "arn:aws:s3:::iwmi-camels-afr/zips/*",
+        "arn:aws:s3:::iwmi-camels-afr/pmtiles/*",
+        "arn:aws:s3:::iwmi-camels-afr/metadata/*"
+      ]
+    },
+    {
+      "Sid": "InvalidateThisDistribution",
+      "Effect": "Allow",
+      "Action": [
+        "cloudfront:CreateInvalidation",
+        "cloudfront:GetInvalidation"
+      ],
+      "Resource": "arn:aws:cloudfront::<ACCOUNT_ID>:distribution/<PRODUCTION_DISTRIBUTION_ID>"
+    }
+  ]
+}

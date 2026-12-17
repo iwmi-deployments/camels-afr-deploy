@@ -1,0 +1,239 @@
+name: Shell lane
+run-name: 'Shell ${{ inputs.target }} ${{ inputs.release_tag }} by @${{ github.actor }}'
+
+# Publishes only the rendering application (platform/web static export) to the
+# target root of the bucket. It cannot write releases/*/data/, pointers/ or the
+# legacy data prefixes: the file check refuses them and so does the IAM role.
+# Three jobs: preflight (no secrets), build (approval, deploy key, no AWS
+# access), publish (OIDC role, never runs application code).
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Release tag (staging: vX.Y.Z-rc.N, production: vX.Y.Z)'
+        required: true
+        type: string
+      target:
+        description: 'Target'
+        required: true
+        type: choice
+        options:
+          - staging
+          - production
+        default: staging
+
+permissions: {}
+
+concurrency:
+  group: shell-${{ inputs.target }}
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout controller
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check run
+        env:
+          RELEASE_PROMOTER: ${{ vars.RELEASE_PROMOTER }}
+        run: bash scripts/check-run.sh
+
+      # Refused here, before a later job names (and so would create) the environment.
+      - name: Check target
+        env:
+          TARGET: ${{ inputs.target }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          STAGING_ENABLED: ${{ vars.STAGING_ENABLED }}
+        run: bash scripts/check-target.sh shell "$TARGET" "$RELEASE_TAG"
+
+      - name: Check allowlist
+        env:
+          TARGET: ${{ inputs.target }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: bash scripts/verify-release.sh "releases/$TARGET.json" "$RELEASE_TAG"
+
+      - name: Show release for approval
+        env:
+          TARGET: ${{ inputs.target }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          jq -r --arg tag "$RELEASE_TAG" --arg target "$TARGET" \
+            '"lane: shell\ntarget: \($target)\ntag: \($tag)\ncommit: \(.releases[$tag].commit)\ntree: \(.releases[$tag].tree)"' \
+            "releases/$TARGET.json" >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    needs: preflight
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # Required reviewers approve here. Holds SOURCE_DEPLOY_KEY only.
+    environment: ${{ inputs.target }}
+    permissions:
+      contents: read
+    outputs:
+      manifest_sha256: ${{ steps.files.outputs.manifest_sha256 }}
+    steps:
+      - name: Checkout controller
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Repeated: "Re-run failed jobs" reuses preflight's earlier result.
+      - name: Check run
+        env:
+          RELEASE_PROMOTER: ${{ vars.RELEASE_PROMOTER }}
+        run: bash scripts/check-run.sh
+
+      - name: Check target
+        env:
+          TARGET: ${{ inputs.target }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          STAGING_ENABLED: ${{ vars.STAGING_ENABLED }}
+        run: bash scripts/check-target.sh shell "$TARGET" "$RELEASE_TAG"
+
+      - name: Check configuration
+        env:
+          SOURCE_DEPLOY_KEY: ${{ secrets.SOURCE_DEPLOY_KEY }}
+        run: bash scripts/check-config.sh SOURCE_DEPLOY_KEY
+
+      - name: Fetch source
+        env:
+          TARGET: ${{ inputs.target }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          SOURCE_DEPLOY_KEY: ${{ secrets.SOURCE_DEPLOY_KEY }}
+        run: |
+          SOURCE_REPOSITORY="$(jq -r .source_repository "releases/$TARGET.json")" \
+            bash scripts/fetch-source.sh "releases/$TARGET.json" "$RELEASE_TAG" "$RUNNER_TEMP/src"
+
+      - name: Verify release
+        env:
+          TARGET: ${{ inputs.target }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: bash scripts/verify-release.sh "releases/$TARGET.json" "$RELEASE_TAG" "$RUNNER_TEMP/src"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22' # matches the source's shell-lane CI
+          package-manager-cache: false
+
+      - name: Build
+        env:
+          TARGET: ${{ inputs.target }}
+        run: bash scripts/build-shell.sh "$RUNNER_TEMP/src" "$TARGET" "$RUNNER_TEMP/site"
+
+      - name: Check files
+        id: files
+        run: |
+          bash scripts/check-files.sh shell "$RUNNER_TEMP/site" "$RUNNER_TEMP/MANIFEST.sha256"
+          mv "$RUNNER_TEMP/MANIFEST.sha256" "$RUNNER_TEMP/site.MANIFEST.sha256"
+          SUM=$(sha256sum < "$RUNNER_TEMP/site.MANIFEST.sha256")
+          printf 'manifest_sha256=%s\n' "${SUM%% *}" >> "$GITHUB_OUTPUT"
+          mkdir "$RUNNER_TEMP/bundle"
+          mv "$RUNNER_TEMP/site" "$RUNNER_TEMP/bundle/site"
+          mv "$RUNNER_TEMP/site.MANIFEST.sha256" "$RUNNER_TEMP/bundle/MANIFEST.sha256"
+
+      # Short-lived handover to the publish job; publish deletes it when done.
+      - name: Upload bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: shell-bundle
+          path: ${{ runner.temp }}/bundle
+          retention-days: 1
+          if-no-files-found: error
+          include-hidden-files: true
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # No reviewers (approval was given on the build job); main only. Holds the
+    # role ARN and site variables. The IAM trust policy accepts only this
+    # environment and this workflow file on refs/heads/main.
+    environment: ${{ inputs.target }}-publish
+    permissions:
+      contents: read
+      id-token: write
+      actions: write # delete the handover artifact
+    steps:
+      - name: Checkout controller
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check run
+        env:
+          RELEASE_PROMOTER: ${{ vars.RELEASE_PROMOTER }}
+        run: bash scripts/check-run.sh
+
+      - name: Check configuration
+        env:
+          SHELL_ROLE_ARN: ${{ vars.SHELL_ROLE_ARN }}
+          S3_BUCKET: ${{ vars.S3_BUCKET }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          CLOUDFRONT_DISTRIBUTION_ID: ${{ vars.CLOUDFRONT_DISTRIBUTION_ID }}
+          SITE_URL: ${{ vars.SITE_URL }}
+        run: bash scripts/check-config.sh SHELL_ROLE_ARN S3_BUCKET AWS_REGION CLOUDFRONT_DISTRIBUTION_ID SITE_URL
+
+      - name: Download bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: shell-bundle
+          path: ${{ runner.temp }}/bundle
+
+      - name: Re-check files
+        env:
+          WANT: ${{ needs.build.outputs.manifest_sha256 }}
+        run: |
+          B="$RUNNER_TEMP/bundle"
+          SUM=$(sha256sum < "$B/MANIFEST.sha256")
+          [ -n "$WANT" ] && [ "${SUM%% *}" = "$WANT" ] || { printf 'files: FAIL manifest-changed\n'; exit 1; }
+          bash scripts/check-files.sh shell "$B/site" "$RUNNER_TEMP/recheck.sha256"
+          cmp -s "$B/MANIFEST.sha256" "$RUNNER_TEMP/recheck.sha256" || { printf 'files: FAIL manifest-changed\n'; exit 1; }
+
+      - name: AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.SHELL_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: shell-${{ inputs.target }}-${{ github.run_id }}
+          role-duration-seconds: 3600
+
+      - name: Publish
+        env:
+          TARGET: ${{ inputs.target }}
+          S3_BUCKET: ${{ vars.S3_BUCKET }}
+          CLOUDFRONT_DISTRIBUTION_ID: ${{ vars.CLOUDFRONT_DISTRIBUTION_ID }}
+        run: bash scripts/publish-shell.sh "$TARGET" "$RUNNER_TEMP/bundle/site"
+
+      - name: Post-deploy checks
+        env:
+          TARGET: ${{ inputs.target }}
+          SITE_URL: ${{ vars.SITE_URL }}
+        run: bash scripts/check-site.sh "$TARGET" "$SITE_URL" "$RUNNER_TEMP/bundle/MANIFEST.sha256"
+
+      - name: Record promotion
+        env:
+          TARGET: ${{ inputs.target }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          WANT: ${{ needs.build.outputs.manifest_sha256 }}
+        run: |
+          jq -r --arg tag "$RELEASE_TAG" --arg target "$TARGET" --arg m "$WANT" \
+            '"lane: shell\ntarget: \($target)\ntag: \($tag)\ncommit: \(.releases[$tag].commit)\nmanifest_sha256: \($m)\nresult: published"' \
+            "releases/$TARGET.json" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Delete handover artifact
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --jq '.artifacts[].id' \
+            | while read -r ID; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$ID" >/dev/null; done
+          printf 'artifact: deleted\n'

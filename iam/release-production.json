@@ -1,0 +1,46 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "CreateReleaseObjects",
+      "Effect": "Allow",
+      "Action": "s3:PutObject",
+      "Resource": "arn:aws:s3:::iwmi-camels-afr/releases/*/data/*"
+    },
+    {
+      "Sid": "NoOverwriteUnderReleases",
+      "Effect": "Deny",
+      "Action": "s3:PutObject",
+      "Resource": "arn:aws:s3:::iwmi-camels-afr/releases/*",
+      "Condition": {
+        "Null": {
+          "s3:if-none-match": "true"
+        }
+      }
+    },
+    {
+      "Sid": "MoveLatestPointer",
+      "Effect": "Allow",
+      "Action": "s3:PutObject",
+      "Resource": "arn:aws:s3:::iwmi-camels-afr/pointers/latest.json"
+    },
+    {
+      "Sid": "NeverShellFilesOrStaging",
+      "Effect": "Deny",
+      "Action": "s3:PutObject",
+      "Resource": [
+        "arn:aws:s3:::iwmi-camels-afr/releases/*/catalogue/*",
+        "arn:aws:s3:::iwmi-camels-afr/staging/*"
+      ]
+    },
+    {
+      "Sid": "NeverDelete",
+      "Effect": "Deny",
+      "Action": [
+        "s3:DeleteObject",
+        "s3:DeleteObjectVersion"
+      ],
+      "Resource": "arn:aws:s3:::iwmi-camels-afr/*"
+    }
+  ]
+}
