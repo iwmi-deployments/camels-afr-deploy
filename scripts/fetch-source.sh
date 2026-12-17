@@ -51,7 +51,7 @@ fi
 KNOWN_HOSTS="$SCRIPT_DIR/known_hosts"
 
 KEY_FILE=""
-# shellcheck disable=SC2329 # invoked indirectly via the trap below
+# shellcheck disable=SC2317,SC2329 # invoked indirectly via the trap below
 cleanup() {
   if [ -n "$KEY_FILE" ] && [ -f "$KEY_FILE" ]; then
     rm -f "$KEY_FILE"

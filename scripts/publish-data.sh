@@ -70,7 +70,7 @@ put() {
 
 while IFS= read -r LINE; do
   P=${LINE#*  }
-  [ -n "$P" ] && [ "$P" != "$LINE" ] || fail manifest-invalid
+  if [ -z "$P" ] || [ "$P" = "$LINE" ]; then fail manifest-invalid; fi
   [ -f "$DIR/$P" ] || fail manifest-invalid
   put "$DIR/$P" "$BASE/$P"
 done < "$MANIFEST"
