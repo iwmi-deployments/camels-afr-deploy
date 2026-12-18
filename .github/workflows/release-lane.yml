@@ -196,7 +196,7 @@ jobs:
         run: |
           B="$RUNNER_TEMP/bundle"
           SUM=$(sha256sum < "$B/MANIFEST.sha256")
-          [ -n "$WANT" ] && [ "${SUM%% *}" = "$WANT" ] || { printf 'files: FAIL manifest-changed\n'; exit 1; }
+          if [ -z "$WANT" ] || [ "${SUM%% *}" != "$WANT" ]; then printf 'files: FAIL manifest-changed\n'; exit 1; fi
           bash scripts/check-files.sh data "$B/data" "$RUNNER_TEMP/recheck.sha256"
           cmp -s "$B/MANIFEST.sha256" "$RUNNER_TEMP/recheck.sha256" || { printf 'files: FAIL manifest-changed\n'; exit 1; }
 

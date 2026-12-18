@@ -32,7 +32,7 @@ case "$TARGET" in staging | production) ;; *) fail usage ;; esac
 [ ! -e "$OUT" ] || fail out-exists
 
 SRC_REAL=$(cd "$SRC" && pwd -P) || fail no-source
-[ -d "$SRC/$SNAP" ] && [ ! -L "$SRC/$SNAP" ] || fail snapshot-dir-missing
+if [ ! -d "$SRC/$SNAP" ] || [ -L "$SRC/$SNAP" ]; then fail snapshot-dir-missing; fi
 SNAP_REAL=$(cd "$SRC/$SNAP" && pwd -P) || fail snapshot-dir-missing
 case "$SNAP_REAL/" in "$SRC_REAL"/*) ;; *) fail snapshot-dir-outside ;; esac
 

@@ -30,7 +30,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 PATTERNS="$HERE/../config/shell-paths.txt"
 
 case "$LANE" in shell | data) ;; *) fail usage ;; esac
-[ -d "$DIR" ] && [ ! -L "$DIR" ] || fail no-dir
+if [ ! -d "$DIR" ] || [ -L "$DIR" ]; then fail no-dir; fi
 
 if [ -n "$(find "$DIR" -mindepth 1 ! -type f ! -type d -print -quit)" ]; then
   fail special-file
