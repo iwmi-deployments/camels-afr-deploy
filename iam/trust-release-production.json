@@ -10,7 +10,10 @@
       "Condition": {
         "StringEquals": {
           "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
-          "token.actions.githubusercontent.com:sub": "repo:iwmi-deployments/camels-afr-deploy:environment:production-publish:job_workflow_ref:iwmi-deployments/camels-afr-deploy/.github/workflows/release-lane.yml@refs/heads/main"
+          "token.actions.githubusercontent.com:sub": [
+            "repo:iwmi-deployments@365283787/camels-afr-deploy@1501078144:environment:production-publish:job_workflow_ref:iwmi-deployments/camels-afr-deploy/.github/workflows/release-lane.yml@refs/heads/main",
+            "repo:iwmi-deployments@365283787/camels-afr-deploy@1501078144:environment:production-publish:job_workflow_ref:iwmi-deployments@365283787/camels-afr-deploy@1501078144/.github/workflows/release-lane.yml@refs/heads/main"
+          ]
         }
       }
     }

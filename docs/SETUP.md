@@ -11,7 +11,7 @@ Placeholders used below:
 | `<ACCOUNT_ID>` | the AWS account that owns bucket `iwmi-camels-afr` |
 | `<PRODUCTION_DISTRIBUTION_ID>` | the ID (`E…`) of the existing distribution behind the production CloudFront domain |
 | `<STAGING_DISTRIBUTION_ID>` | the ID of the new staging distribution (step 2) |
-| `<SECRETS>` | your local secrets folder, e.g. `~/Documents/05 Keys & Secrets/CAMELS-Afr` |
+| `<SECRETS>` | your local secrets folder, e.g. `~/Documents/Work/Keys & Secrets/IWMI CAMELS-Afr` |
 
 ```bash
 R=iwmi-deployments/camels-afr-deploy
@@ -42,7 +42,9 @@ R=iwmi-deployments/camels-afr-deploy
   EOF
   ```
 
-  Example `sub`: `repo:iwmi-deployments/camels-afr-deploy:environment:staging-publish:job_workflow_ref:iwmi-deployments/camels-afr-deploy/.github/workflows/shell-lane.yml@refs/heads/main`.
+  Example `sub`: `repo:iwmi-deployments@365283787/camels-afr-deploy@1501078144:environment:staging-publish:job_workflow_ref:iwmi-deployments/camels-afr-deploy/.github/workflows/shell-lane.yml@refs/heads/main`.
+
+  The numbers are the owner and repository IDs. GitHub adds them to the `repo` part of every repository created after 15 July 2026, and they can't be removed. GitHub's documentation doesn't say whether `job_workflow_ref` carries them too, so each trust policy lists both exact forms. After the first staging run, read the real `sub` in CloudTrail (`AssumeRoleWithWebIdentity`) and delete the unused form.
 
 ## 2. AWS (account `<ACCOUNT_ID>`, bucket region per `aws s3api get-bucket-location --bucket iwmi-camels-afr`)
 
